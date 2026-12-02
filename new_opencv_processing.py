@@ -129,17 +129,18 @@ def extract_two_cubes(
         if not show_debug_step("5. Kivalasztott kockak + 10px margo", boxes_vis, debug):
             return [], []
 
-    saved_paths = []
+    crops = []
     for idx, (x1, y1, pw, ph) in enumerate(padded_boxes, start=1):
-        crop = image[y1: y1 + ph, x1: x1 + pw]
-        out_path = f"{output_prefix}_{idx}.png"
-        cv2.imwrite(out_path, crop)
-        saved_paths.append(out_path)
+        crop = image[y1: y1 + ph, x1: x1 + pw].copy()
+        crops.append(crop)
 
-        if not show_debug_step(f"6. Kivagott kocka #{idx}", crop, debug):
-            return saved_paths, padded_boxes[: len(saved_paths)]
+        if debug:
+            out_path = f"{output_prefix}_{idx}.png"
+            cv2.imwrite(out_path, crop)
+            if not show_debug_step(f"6. Kivagott kocka #{idx}", crop, debug):
+                return crops, padded_boxes[: len(crops)]
 
-    return saved_paths, padded_boxes
+    return crops, padded_boxes
 
 
 def _evaluate_mask(mask, response_img, min_side: int):
@@ -392,15 +393,15 @@ def new_opencv_method(path, debug=False):
     output = resized.copy()
     image_height, image_width = resized.shape[:2]
 
-    files, boxes = extract_two_cubes(resized, margin=20, debug=debug)
-    print("Mentett fájlok:", files)
+    crops, boxes = extract_two_cubes(resized, margin=20, debug=debug)
+    if debug:
+        print(f"Kivágott kockák száma: {len(crops)}")
 
     total = 0
     detections = []
 
-    for idx, (file_path, (x, y, w, h)) in enumerate(zip(files, boxes), start=1):
-        crop = cv2.imread(file_path)
-        if crop is None:
+    for idx, (crop, (x, y, w, h)) in enumerate(zip(crops, boxes), start=1):
+        if crop is None or crop.size == 0:
             continue
 
         crop_h, crop_w = crop.shape[:2]
@@ -408,7 +409,8 @@ def new_opencv_method(path, debug=False):
         cube_h, cube_w = resized_cube.shape[:2]
 
         count, centers, _ = count_dice_pips(resized_cube, debug=debug)
-        print(f"{file_path}: {count} pötty -> {centers}")
+        if debug:
+            print(f"kocka_{idx}: {count} pötty -> {centers}")
 
         # Pötty-középpontok visszaskálázása a crop méretére, majd eltolása az output képen
         scale_x = crop_w / float(cube_w)
@@ -453,8 +455,10 @@ def new_opencv_method(path, debug=False):
         2,
     )
 
-    if debug:
-        print(f"Total: {total}")
+    #if debug:
+    print(f"Dectections: {detections}")
+    print(f"Total: {detections}")
     return output, total, detections
 
-# new_opencv_method("P1010504.JPG", True)
+
+#new_opencv_method("P1010504.JPG", True)
