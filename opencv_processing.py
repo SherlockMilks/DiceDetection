@@ -6,9 +6,11 @@ def debug_print(debug, *args):
     if debug:
         print(*args)
 
+
 def debug_imshow(debug, window_name, image):
     if debug:
         cv2.imshow(window_name, image)
+
 
 def opencv_method(path, debug=False):
     debug_print(debug, f"\n=== Kép betöltése: {path} ===")
@@ -100,7 +102,6 @@ def opencv_method(path, debug=False):
         )
 
         if not (0.7 < aspect_ratio < 1.3):
-
             debug_print(
                 debug,
                 "Elutasítva: nem négyzet alakú"
@@ -185,7 +186,6 @@ def opencv_method(path, debug=False):
             M = cv2.moments(blob)
 
             if M["m00"] == 0:
-
                 debug_print(
                     debug,
                     "Elutasítva: nulla momentum"
@@ -210,19 +210,19 @@ def opencv_method(path, debug=False):
                 continue
 
             circularity = (
-                4 * np.pi * blob_area
-                / (perimeter * perimeter)
+                    4 * np.pi * blob_area
+                    / (perimeter * perimeter)
             )
 
             valid_area = (
-                50 < blob_area < 2000
-                and circularity > 0.70
+                    50 < blob_area < 2000
+                    and circularity > 0.70
             )
 
             inside_margin = (
-                margin_x < cx < w - margin_x
-                and
-                margin_y < cy < h - margin_y
+                    margin_x < cx < w - margin_x
+                    and
+                    margin_y < cy < h - margin_y
             )
 
             debug_print(
@@ -372,7 +372,6 @@ def opencv_method(path, debug=False):
     total = 0
 
     for idx, (x, y, w, h, value) in enumerate(dice_results):
-
         total += value
 
         cv2.rectangle(
@@ -398,7 +397,6 @@ def opencv_method(path, debug=False):
     debug_print(debug, "===================================")
 
     for i, (_, _, _, _, value) in enumerate(dice_results):
-
         debug_print(
             debug,
             f"Kocka {i + 1}: {value}"
@@ -446,5 +444,3 @@ def opencv_method(path, debug=False):
         })
 
     return output, total, detections
-
-# TODO : Az összes képre lefuttatni automatikusan és kiértékelni (Helyes/Összes és Helytelen/Összes arány)

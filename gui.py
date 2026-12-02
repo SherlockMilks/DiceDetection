@@ -1,12 +1,13 @@
+import glob
+import os
 import tkinter as tk
 from tkinter import filedialog, messagebox
+
 import cv2
 from PIL import Image, ImageTk
-import os
-import glob
 from ultralytics import YOLO
 
-from opencv_processing import opencv_method
+from new_opencv_processing import new_opencv_method
 
 
 class DiceGUI:
@@ -149,7 +150,7 @@ class DiceGUI:
 
         if self.method.get() == "opencv":
             # Szétbontjuk a visszakapott tuple-t (kép és összeg)
-            result, calculated_total, _ = opencv_method(self.image_path, True)
+            result, calculated_total, _ = new_opencv_method(self.image_path, True)
             cv2.imwrite("temp_result.jpg", result)
             self.show_image("temp_result.jpg")
         elif self.method.get() == "yolo":
@@ -331,7 +332,7 @@ class DiceGUI:
                 continue
 
 
-            _, _, opencv_detections = opencv_method(
+            _, _, opencv_detections = new_opencv_method(
                 img_path,
                 debug=False
             )
