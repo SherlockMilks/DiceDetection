@@ -149,7 +149,7 @@ class DiceGUI:
 
         if self.method.get() == "opencv":
             # Szétbontjuk a visszakapott tuple-t (kép és összeg)
-            result, calculated_total, _ = opencv_method(self.image_path, False)
+            result, calculated_total, _ = opencv_method(self.image_path, True)
             cv2.imwrite("temp_result.jpg", result)
             self.show_image("temp_result.jpg")
         elif self.method.get() == "yolo":
