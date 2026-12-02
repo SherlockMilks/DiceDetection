@@ -455,10 +455,14 @@ def new_opencv_method(path, debug=False):
         2,
     )
 
+    sorted_detections = sorted(detections, key=lambda x: x["class_id"])
     #if debug:
+    print(f"Img: {path}")
     print(f"Dectections: {detections}")
-    print(f"Total: {detections}")
-    return output, total, detections
+    print(f"Sorted Dectections: {sorted_detections}")
+    print(f"Total: {total}")
+    return output, total, sorted_detections
 
 
 #new_opencv_method("P1010504.JPG", True)
+#new_opencv_method("C:/Users/banhi\OneDrive\Dokumentumok\DiceDetection\data\dice_yolo\images/test/src1_P1010593.JPG", True)

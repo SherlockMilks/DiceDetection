@@ -247,6 +247,26 @@ class DiceGUI:
 
         return intersection / union if union > 0 else 0.0
 
+    def evaluate_objects_opencv(self, ground_truth, detections):
+        matched_gt = set()
+        matched_det = set()
+
+        for det_idx, detection in enumerate(detections):
+            for gt_idx, gt in enumerate(ground_truth):
+                if det_idx in matched_det or gt_idx in matched_gt:
+                    continue
+
+                if detection["class_id"] == gt["class_id"]:
+                    matched_det.add(det_idx)
+                    matched_gt.add(gt_idx)
+                    break
+
+        tp = len(matched_det)
+        fp = len(detections) - tp
+        fn = len(ground_truth) - tp
+
+        return tp, fp, fn
+
     def evaluate_objects(self, ground_truth, detections, iou_threshold=0.5):
         matched_gt = set()
         matched_det = set()
@@ -337,10 +357,9 @@ class DiceGUI:
                 debug=False
             )
 
-            tp, fp, fn = self.evaluate_objects(
+            tp, fp, fn = self.evaluate_objects_opencv(
                 ground_truth,
-                opencv_detections,
-                iou_threshold=0.5
+                opencv_detections
             )
 
             tp_opencv += tp
