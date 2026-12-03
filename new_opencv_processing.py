@@ -72,10 +72,10 @@ def extract_two_cubes(
 
     # 3. Pöttyök és élek összekapcsolása egy-egy kocka-folttá
     close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (27, 27))
-    closed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, close_kernel, iterations=3)
+    closed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, close_kernel, iterations=2)
 
     # Finom zajszűrés
-    open_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    open_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
     cleaned = cv2.morphologyEx(closed, cv2.MORPH_OPEN, open_kernel, iterations=1)
     if not show_debug_step("3. Osszekapcsolt kockak", cleaned, debug):
         return [], []
