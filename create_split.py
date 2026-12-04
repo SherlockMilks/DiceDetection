@@ -79,6 +79,10 @@ def resize_image_and_labels(image_path, label_path, size):
 
 
 def create_split(raw_dirs, output_dir):
+    output_dir = Path(output_dir)
+    if output_dir.exists():
+        if not output_dir.is_dir() or any(output_dir.iterdir()):
+            raise FileExistsError(f"A kimeneti mappa nem üres {output_dir}, válassz új, üres mappát")
     random_generator = random.Random(SEED)
 
     groups = {}

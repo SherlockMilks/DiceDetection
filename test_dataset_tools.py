@@ -1,72 +1,199 @@
 import tempfile
 import unittest
 from pathlib import Path
-from dataset_tools import read_labels, group_id
-from create_split import create_split
-from audit_dataset import audit
+
 from PIL import Image
+
+from audit_dataset import audit
+from create_split import create_split
+from dataset_tools import group_id, read_labels
 
 
 class DatasetTests(unittest.TestCase):
-    def test_audit_flags_bad_boxes_and_cross_split_duplicates(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            raw, split = root/'raw', root/'split'
-            for folder in [raw/'images', raw/'labels']:
-                folder.mkdir(parents=True)
-            for index, part in enumerate(('train', 'val', 'test')):
-                for kind in ('images', 'labels'):
-                    (split/kind/part).mkdir(parents=True)
-                name = f'{index}.png'
-                Image.new('RGB', (20, 20), (index * 50, 0, 0)).save(raw/'images'/name)
-                label = '0 0.5 0.5 0.2 0.2\n1 0.8 0.8 0.1 0.1'
-                if part == 'train':
-                    label = '0 0.01 0.5 0.2 0.2'
-                (raw/'labels'/f'{index}.txt').write_text(label)
-                (split/'images'/part/name).write_bytes((raw/'images'/name).read_bytes())
-                (split/'labels'/part/f'{index}.txt').write_text(label)
-            # Different filename, identical image bytes: must still detect leakage.
-            (split/'images'/'val'/'1.png').write_bytes((raw/'images'/'0.png').read_bytes())
-            result = audit(raw, split)
-            self.assertTrue(any('identical image hashes' in e for e in result['errors']))
-            self.assertTrue(any('differs from dice_detection_upper' in e for e in result['errors']))
-            original_issues = [i for i in result['review_items'] if i['split'] == 'dice_detection_upper']
-            self.assertEqual(len(original_issues), 1)
-            self.assertEqual(original_issues[0]['filename'], '0.png')
-            self.assertEqual(len(original_issues[0]['issues']), 2)
+    def make_sources(self, root):
+        sources = []
+
+        for source_index in range(2):
+            raw = root / f"raw{source_index}"
+            (raw / "images").mkdir(parents=True)
+            (raw / "labels").mkdir()
+
+            for index in range(10):
+                for suffix in ("", "__fliph"):
+                    name = f"{index:03d}{suffix}"
+                    color = (
+                        index * 20,
+                        source_index * 100,
+                        50,
+                    )
+
+                    Image.new(
+                        "RGB", (40, 20), color
+                    ).save(raw / "images" / f"{name}.png")
+
+                    (raw / "labels" / f"{name}.txt").write_text(
+                        "0 0.5 0.5 0.2 0.2\n"
+                        "5 0.8 0.5 0.1 0.2\n",
+                        encoding="utf-8",
+                    )
+
+            sources.append(raw)
+
+        return sources
 
     def test_labels(self):
         with tempfile.TemporaryDirectory() as tmp:
-            p = Path(tmp)/'label.txt'
-            p.write_text('0 0.5 0.5 0.2 0.2\n5 0.8 0.8 0.1 0.1')
-            self.assertEqual([b[0] for b in read_labels(p)], [0, 5])
-            for bad in ['', '6 0.5 0.5 0.2 0.2', '0 nan 0.5 0.2 0.2',
-                        '0 0.5 0.5 -0.2 0.2', '0 0.01 0.5 0.2 0.2', '0 0.5 0.5']:
-                p.write_text(bad)
-                with self.subTest(bad=bad), self.assertRaises(ValueError):
-                    read_labels(p)
+            label = Path(tmp) / "label.txt"
 
-    def test_grouped_split_and_refusal_to_overwrite(self):
+            label.write_text(
+                "0 0.5 0.5 0.2 0.2\n"
+                "5 0.8 0.8 0.1 0.1",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                [box[0] for box in read_labels(label)],
+                [0, 5],
+            )
+
+            invalid_labels = [
+                "",
+                "6 0.5 0.5 0.2 0.2",
+                "0 nan 0.5 0.2 0.2",
+                "0 0.5 0.5 -0.2 0.2",
+                "0 0.01 0.5 0.2 0.2",
+                "0 0.5 0.5",
+            ]
+
+            for text in invalid_labels:
+                label.write_text(text, encoding="utf-8")
+
+                with self.subTest(text=text):
+                    with self.assertRaises(ValueError):
+                        read_labels(label)
+
+    def test_split_and_letterbox(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            raw = root/'raw'
-            (raw/'images').mkdir(parents=True)
-            (raw/'labels').mkdir()
-            for i in range(20):
-                for suffix in ['', '__fliph']:
-                    name = f'{i:03d}{suffix}'
-                    (raw/'images'/f'{name}.jpg').write_bytes(b'fixture')
-                    (raw/'labels'/f'{name}.txt').write_text('0 0.5 0.5 0.2 0.2')
-            out = root/'out'
-            create_split(raw, out)
-            sets = [{group_id(p) for p in (out/'images'/s).iterdir()} for s in ('train', 'val', 'test')]
-            self.assertEqual(list(map(len, sets)), [16, 2, 2])
-            self.assertFalse(sets[0]&sets[1] or sets[0]&sets[2] or sets[1]&sets[2])
-            before = (out/'split_manifest.json').read_bytes()
+            sources = self.make_sources(root)
+            output = root / "split"
+
+            create_split(sources, output)
+
+            groups = [
+                {
+                    group_id(p)
+                    for p in (output / "images" / part).iterdir()
+                }
+                for part in ("train", "val", "test")
+            ]
+
+            self.assertEqual(
+                [len(group) for group in groups],
+                [16, 2, 2],
+            )
+
+            self.assertFalse(groups[0] & groups[1])
+            self.assertFalse(groups[0] & groups[2])
+            self.assertFalse(groups[1] & groups[2])
+
+            image = next(
+                (output / "images" / "train").glob("*.png")
+            )
+
+            with Image.open(image) as im:
+                self.assertEqual(im.size, (832, 832))
+                self.assertEqual(im.getpixel((0, 0)), (0, 0, 0))
+
+            label = (
+                output / "labels" / "train"/ f"{image.stem}.txt"
+            )
+
+            box = read_labels(label)[0]
+            self.assertEqual(box[0], 0)
+            self.assertAlmostEqual(box[1], 0.5)
+            self.assertAlmostEqual(box[2], 0.5)
+            self.assertAlmostEqual(box[3], 0.2)
+            self.assertAlmostEqual(box[4], 0.1)
+
+            result = audit(sources, output)
+            self.assertEqual(result["errors"], [])
+
+    def test_refusal_to_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = self.make_sources(root)
+            output = root / "split"
+
+            create_split(sources, output)
+
+            before = {
+                p.relative_to(output): p.read_bytes()
+                for p in output.rglob("*")
+                if p.is_file()
+            }
+
             with self.assertRaises(FileExistsError):
-                create_split(raw, out)
-            self.assertEqual(before, (out/'split_manifest.json').read_bytes())
+                create_split(sources, output)
+
+            after = {
+                p.relative_to(output): p.read_bytes()
+                for p in output.rglob("*")
+                if p.is_file()
+            }
+
+            self.assertEqual(before, after)
+
+    def test_audit_detects_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = self.make_sources(root)
+            output = root / "split"
+
+            create_split(sources, output)
+
+            train_image = next(
+                (output / "images" / "train").glob("*.png")
+            )
+            val_image = next(
+                (output / "images" / "val").glob("*.png")
+            )
+            test_image = next(
+                (output / "images" / "test").glob("*.png")
+            )
+
+            val_image.write_bytes(train_image.read_bytes())
+
+            train_label = (
+                output / "labels" / "train"/ f"{train_image.stem}.txt"
+            )
+            train_label.write_text(
+                "0 0.5 0.5 0.2 0.2\n"
+                "5 0.8 0.5 0.1 0.1\n",
+                encoding="utf-8",
+            )
+
+            test_label = (
+                output / "labels" / "test"/ f"{test_image.stem}.txt"
+            )
+            test_label.unlink()
+
+            result = audit(sources, output)
+            errors = result["errors"]
+
+            self.assertTrue(any(
+                "identical image hashes" in error
+                for error in errors
+            ))
+            self.assertTrue(any(
+                "labels differ from letterboxed source" in error
+                for error in errors
+            ))
+            self.assertTrue(any(
+                test_label.name in error
+                for error in errors
+            ))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
