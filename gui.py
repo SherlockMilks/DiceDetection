@@ -1,7 +1,8 @@
 import glob
 import os
 import tkinter as tk
-from tkinter import filedialog, messagebox
+import time
+from tkinter import filedialog, messagebox, ttk
 
 import cv2
 from PIL import Image, ImageTk
@@ -17,52 +18,40 @@ class DiceGUI:
         self.root = root
         self.root.title("Dice Project")
         self.root.geometry("1000x700")
+        self.root.configure(bg="#181825")
 
+        self.setup_styles()
         self.image_path = None
 
-        control_frame = tk.Frame(root)
+        control_frame = ttk.Frame(root, style="Sidebar.TFrame", padding=20)
         control_frame.pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
 
-        tk.Button(
-            control_frame,
-            text="Kép betöltése",
-            command=self.load_image
-        ).pack(fill=tk.X)
+        ttk.Button(control_frame, text="Kép betöltése", command=self.load_image, width=24).pack(fill=tk.X, pady=(0, 20))
 
         self.method = tk.StringVar(value="opencv")
 
-        tk.Label(control_frame, text="Feldolgozás:").pack(pady=10)
+        ttk.Label(control_frame, text="Feldolgozás:").pack(anchor="w", pady=(0, 8))
 
-        tk.Radiobutton(
-            control_frame,
-            text="OpenCV",
-            variable=self.method,
-            value="opencv"
-        ).pack(anchor="w")
+        ttk.Radiobutton(control_frame, text="OpenCV", variable=self.method, value="opencv").pack(anchor="w", padx=10,
+                                                                                                 pady=3)
+        ttk.Radiobutton(control_frame, text="YOLO", variable=self.method, value="yolo").pack(anchor="w", padx=10,
+                                                                                             pady=3)
 
-        tk.Radiobutton(
-            control_frame,
-            text="YOLO",
-            variable=self.method,
-            value="yolo"
-        ).pack(anchor="w")
+        ttk.Button(control_frame, text="Futtatás", command=self.run_processing, width=24).pack(fill=tk.X, pady=(25, 10))
+        ttk.Button(control_frame, text="Összes kép kiértékelése", command=self.evaluate_dataset, style="Green.TButton",
+                   width=24).pack(fill=tk.X, pady=5)
 
-        tk.Button(
-            control_frame,
-            text="Futtatás",
-            command=self.run_processing
-        ).pack(fill=tk.X, pady=20)
+        image_container = tk.Frame(root, bg="#24273a", highlightbackground="#45475a", highlightthickness=1)
+        image_container.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=20, pady=20)
 
-        tk.Button(
-            control_frame,
-            text="Összes kép kiértékelése",
-            command=self.evaluate_dataset,
-            bg="#4CAF50",
-            fg="white"
-        ).pack(fill=tk.X, pady=10)
-
-        self.image_label = tk.Label(root)
-        self.image_label.pack(expand=True)
+        self.image_label = tk.Label(
+            image_container,
+            bg="#24273a",
+            fg="#7f849c",
+            text="Nincs betöltött kép\nKattints a 'Kép betöltése' gombra",
+            font=("Segoe UI", 10)
+        )
+        self.image_label.pack(expand=True, fill=tk.BOTH)
 
         base_dir = os.path.dirname(os.path.abspath(__file__))
         runs_dir = os.path.join(base_dir, "runs")
@@ -73,6 +62,24 @@ class DiceGUI:
             "best.pt"
         )
         self.yolo_model = YOLO(model_path)
+
+    def setup_styles(self):
+        style = ttk.Style()
+        style.theme_use("clam")
+
+        style.configure("Sidebar.TFrame", background="#1e1e2e")
+        style.configure("TLabel", background="#1e1e2e", foreground="#cdd6f4", font=("Segoe UI", 11, "bold"))
+        style.configure("TRadiobutton", background="#1e1e2e", foreground="#cdd6f4", font=("Segoe UI", 10),
+                        focuscolor="#1e1e2e")
+        style.map("TRadiobutton", background=[("active", "#1e1e2e")], foreground=[("active", "#ffffff")])
+
+        style.configure("TButton", font=("Segoe UI", 10), padding=8, background="#4e79a7", foreground="#ffffff",
+                        borderwidth=0, focuscolor="none")
+        style.map("TButton", background=[("active", "#5c8ec2"), ("pressed", "#3b5d82")])
+
+        style.configure("Green.TButton", font=("Segoe UI", 11, "bold"), padding=8, background="#2e7d32",
+                        foreground="#ffffff", borderwidth=0, focuscolor="none")
+        style.map("Green.TButton", background=[("active", "#388e3c"), ("pressed", "#1b5e20")])
 
     def load_image(self):
         self.image_path = filedialog.askopenfilename(
@@ -88,17 +95,27 @@ class DiceGUI:
         img.thumbnail((800, 600))
 
         self.photo = ImageTk.PhotoImage(img)
-        self.image_label.config(image=self.photo)
+        self.image_label.config(image=self.photo, text="")
 
     def show_evaluation_result(self, result_msg):
         window = tk.Toplevel(self.root)
         window.title("Kiértékelés eredménye")
+        window.geometry("500x500")
+        window.configure(bg="#1e1e2e")
 
         text = tk.Text(
             window,
             wrap="word",
+            bg="#24273a",
+            fg="#cdd6f4",
+            font=("Consolas", 10),
+            relief="flat",
+            padx=15,
+            pady=15,
+            highlightbackground="#45475a",
+            highlightthickness=1
         )
-        text.pack(fill="both", expand=True, padx=10, pady=10)
+        text.pack(fill="both", expand=True, padx=15, pady=15)
         text.insert("1.0", result_msg)
         text.config(state="disabled")
 
@@ -127,22 +144,11 @@ class DiceGUI:
                     parent=window
                 )
 
-        button_frame = tk.Frame(window)
-        button_frame.pack(pady=(0, 10))
+        button_frame = ttk.Frame(window, style="Sidebar.TFrame")
+        button_frame.pack(pady=(0, 15))
 
-        tk.Button(
-            button_frame,
-            text="Mentés TXT-be",
-            command=save_result,
-            width=12
-        ).pack(side="left", padx=5)
-
-        tk.Button(
-            button_frame,
-            text="Bezárás",
-            command=window.destroy,
-            width=12
-        ).pack(side="left", padx=5)
+        ttk.Button(button_frame, text="Mentés TXT-be", command=save_result, width=15).pack(side="left", padx=8)
+        ttk.Button(button_frame, text="Bezárás", command=window.destroy, width=15).pack(side="left", padx=8)
 
     def run_processing(self):
         if not self.image_path:
@@ -333,12 +339,17 @@ class DiceGUI:
         tp_opencv = 0
         fp_opencv = 0
         fn_opencv = 0
+        exact_sum_opencv = 0
+        sum_error_opencv = 0
+        total_time_opencv = 0.0
 
         correct_images_yolo = 0
         tp_yolo = 0
         fp_yolo = 0
         fn_yolo = 0
-
+        exact_sum_yolo = 0
+        sum_error_yolo = 0
+        total_time_yolo = 0.0
 
         for img_path in image_paths:
             filename = os.path.basename(img_path)
@@ -351,11 +362,19 @@ class DiceGUI:
                 skipped_images += 1
                 continue
 
+            gt_sum = sum(obj["class_id"] + 1 for obj in ground_truth)
 
+            t0 = time.perf_counter()
             _, _, opencv_detections = new_opencv_method(
                 img_path,
                 debug=False
             )
+
+            total_time_opencv += (time.perf_counter() - t0)
+            ocv_sum = sum(d["class_id"] + 1 for d in opencv_detections)
+            if ocv_sum == gt_sum:
+                exact_sum_opencv += 1
+            sum_error_opencv += abs(gt_sum - ocv_sum)
 
             tp, fp, fn = self.evaluate_objects_opencv(
                 ground_truth,
@@ -369,8 +388,14 @@ class DiceGUI:
             if tp == len(ground_truth) and fp == 0 and fn == 0:
                 correct_images_opencv += 1
 
-
+            t0 = time.perf_counter()
             _, yolo_detections = self.yolo_method(img_path)
+
+            total_time_yolo += (time.perf_counter() - t0)
+            yolo_sum = sum(d["class_id"] + 1 for d in yolo_detections)
+            if yolo_sum == gt_sum:
+                exact_sum_yolo += 1
+            sum_error_yolo += abs(gt_sum - yolo_sum)
 
             tp, fp, fn = self.evaluate_objects(
                 ground_truth,
@@ -395,7 +420,6 @@ class DiceGUI:
             if tp_opencv + fn_opencv > 0 else 0
         )
 
-
         precision_yolo = (
             tp_yolo / (tp_yolo + fp_yolo) * 100
             if tp_yolo + fp_yolo > 0 else 0
@@ -413,26 +437,39 @@ class DiceGUI:
         correct_ratio_opencv = (correct_images_opencv / evaluated_total) * 100 if evaluated_total > 0 else 0
         incorrect_images_opencv = evaluated_total - correct_images_opencv
         incorrect_ratio_opencv = (incorrect_images_opencv / evaluated_total) * 100 if evaluated_total > 0 else 0
+        sum_acc_opencv = (exact_sum_opencv / evaluated_total) * 100 if evaluated_total > 0 else 0
+        mae_opencv = (sum_error_opencv / evaluated_total) if evaluated_total > 0 else 0
+        avg_time_opencv = (total_time_opencv / evaluated_total) * 1000 if evaluated_total > 0 else 0
 
         correct_ratio_yolo = (correct_images_yolo / evaluated_total) * 100 if evaluated_total > 0 else 0
         incorrect_images_yolo = evaluated_total - correct_images_yolo
         incorrect_ratio_yolo = (incorrect_images_yolo / evaluated_total) * 100 if evaluated_total > 0 else 0
+        sum_acc_yolo = (exact_sum_yolo / evaluated_total) * 100 if evaluated_total > 0 else 0
+        mae_yolo = (sum_error_yolo / evaluated_total) if evaluated_total > 0 else 0
+        avg_time_yolo = (total_time_yolo / evaluated_total) * 1000 if evaluated_total > 0 else 0
 
         result_msg = (
             f"Összes kép a mappában: {len(image_paths)} db\n"
             f"Átugrott: {skipped_images} db\n"
             f"Kiértékelt képek: {evaluated_total} db\n\n"
-            
+
             f"── OPENCV eredmények ──\n"
             f"Precision: {precision_opencv:.2f}%\n"
             f"Recall: {recall_opencv:.2f}%\n"
+            f"Összeg-pontosság: {sum_acc_opencv:.2f}%\n"
+            f"Átlagos összeg-eltérés: {mae_opencv:.2f} pötty/kép\n"
             f"Helyes képek: {correct_images_opencv} db ({correct_ratio_opencv:.2f}%)\n"
-            f"Helytelen képek: {incorrect_images_opencv} db ({incorrect_ratio_opencv:.2f}%)"
-            
+            f"Helytelen képek: {incorrect_images_opencv} db ({incorrect_ratio_opencv:.2f}%)\n"
+            f"Átlagos futási idő: {avg_time_opencv:.1f} ms/kép\n"
+
+
             f"\n\n── YOLO eredmények ──\n"
             f"Precision: {precision_yolo:.2f}%\n"
             f"Recall: {recall_yolo:.2f}%\n"
+            f"Összeg-pontosság: {sum_acc_yolo:.2f}%\n"
+            f"Átlagos összeg-eltérés: {mae_yolo:.2f} pötty/kép\n"
             f"Helyes képek: {correct_images_yolo} db ({correct_ratio_yolo:.2f}%)\n"
-            f"Helytelen képek: {incorrect_images_yolo} db ({incorrect_ratio_yolo:.2f}%)"
+            f"Helytelen képek: {incorrect_images_yolo} db ({incorrect_ratio_yolo:.2f}%)\n"
+            f"Átlagos futási idő: {avg_time_yolo:.1f} ms/kép"
         )
         self.show_evaluation_result(result_msg)
